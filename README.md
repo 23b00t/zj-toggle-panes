@@ -1,0 +1,3 @@
+## About
+
+Toggle zellij panes

@@ -1,0 +1,8 @@
+[package]
+name = "zj-toggle-panes"
+version = "0.1.0"
+authors = ["Daniel Kipp <daniel.kipp@gmail.com>"]
+edition = "2018"
+
+[dependencies]
+zellij-tile = "0.44.0"
