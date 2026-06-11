@@ -13,6 +13,24 @@ impl State {
     fn get_panes_in_focused_tab(&self) -> Option<&Vec<PaneInfo>> {
         self.pane_manifest.panes.get(&self.active_tab_position)
     }
+
+    fn focused_pane_id(&self) -> Result<(usize, PaneId), String> {
+        let (tab_index, pane_id) = match get_focused_pane_info() {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("get_focused_pane_info failed: {}", e);
+                return Err(e);
+            }
+        };
+        Ok((tab_index, pane_id))
+    }
+    pub fn toggle_pane(&self, pane: &PaneInfo, pane_id: PaneId) {
+        if pane.is_suppressed {
+            show_pane_with_id(pane_id, false, true);
+        } else {
+            hide_pane_with_id(pane_id);
+        }
+    }
 }
 
 impl ZellijPlugin for State {
@@ -34,8 +52,7 @@ impl ZellijPlugin for State {
                 false
             }
             Event::PaneUpdate(pane_manifest) => {
-                self.pane_manifest = pane_manifest.clone();
-                // eprintln!("All panes: {}", pane_manifest.encode_to_kdl());
+                self.pane_manifest = pane_manifest;
                 false
             }
             _ => false,
@@ -48,18 +65,22 @@ impl ZellijPlugin for State {
                 if let Some(panes) = self.get_panes_in_focused_tab() {
                     for pane in panes.iter().filter(|pane| pane.title.starts_with(other)) {
                         let pane_id = PaneId::Terminal(pane.id);
-
-                        if pane.is_suppressed {
-                            show_pane_with_id(pane_id, false, true);
-                        } else {
-                            hide_pane_with_id(pane_id);
-                        }
+                        self.toggle_pane(pane, pane_id);
                     }
                 }
             }
-            None => {
-                // TODO: implement focused pane toggle
-            }
+            None => match self.focused_pane_id() {
+                Ok((_, pane_id)) => {
+                    if let Some(pane) = get_pane_info(pane_id) {
+                        self.toggle_pane(&pane, pane_id);
+                    } else {
+                        eprintln!(
+                            "get_pane_info returned None for focused pane"
+                        );
+                    }
+                }
+                Err(e) => eprintln!("focused_pane_id failed: {}", e),
+            },
         }
 
         false
