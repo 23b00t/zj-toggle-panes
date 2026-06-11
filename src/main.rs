@@ -24,12 +24,14 @@ impl State {
         };
         Ok((tab_index, pane_id))
     }
-    pub fn toggle_pane(&self, pane: &PaneInfo, pane_id: PaneId) {
+
+    pub fn toggle_pane(&self, pane: &PaneInfo, pane_id: PaneId) -> Result<(), String> {
         if pane.is_suppressed {
             show_pane_with_id(pane_id, false, true);
         } else {
             hide_pane_with_id(pane_id);
         }
+        Ok(())
     }
 }
 
@@ -62,25 +64,41 @@ impl ZellijPlugin for State {
     fn pipe(&mut self, pipe_message: PipeMessage) -> bool {
         match pipe_message.payload.as_deref() {
             Some(other) => {
-                if let Some(panes) = self.get_panes_in_focused_tab() {
-                    for pane in panes.iter().filter(|pane| pane.title.starts_with(other)) {
-                        let pane_id = PaneId::Terminal(pane.id);
-                        self.toggle_pane(pane, pane_id);
+                match self.get_panes_in_focused_tab() {
+                    // Toggle panes in the focused tab matching the payload
+                    Some(panes) => {
+                        // Match against starts_with to be able to toggle pane groups by naming convention, 
+                        // e.g. utility_0, utility_1 etc. can be toggled by utility_ as a group.
+                        let matches: Vec<_> = panes.iter().filter(|p| p.title.starts_with(other)).collect();
+                        if matches.is_empty() {
+                            eprintln!("no panes matching '{}'", other);
+                        }
+                        for pane in matches {
+                            let pane_id = PaneId::Terminal(pane.id);
+                            if let Err(e) = self.toggle_pane(pane, pane_id) {
+                                eprintln!("toggle_pane failed for pane {}: {}", pane.id, e);
+                            }
+                        }
                     }
+                    None => eprintln!("no focused tab or no panes available"),
                 }
             }
-            None => match self.focused_pane_id() {
-                Ok((_, pane_id)) => {
-                    if let Some(pane) = get_pane_info(pane_id) {
-                        self.toggle_pane(&pane, pane_id);
-                    } else {
-                        eprintln!(
-                            "get_pane_info returned None for focused pane"
-                        );
+            // Hide focused pane. This is actually helpfull, but calling toggle_pane
+            // is quiet cumbersome, as the focused pane can't be hidden - or does it?
+            None => {
+                match self.focused_pane_id() {
+                    Ok((_, pane_id)) => {
+                        if let Some(pane) = get_pane_info(pane_id) {
+                            if let Err(e) = self.toggle_pane(&pane, pane_id) {
+                                eprintln!("toggle_pane failed for focused pane {}: {}", pane.id, e);
+                            }
+                        } else {
+                            eprintln!("get_pane_info returned None for focused pane");
+                        }
                     }
+                    Err(e) => eprintln!("focused_pane_id failed: {}", e),
                 }
-                Err(e) => eprintln!("focused_pane_id failed: {}", e),
-            },
+            }
         }
 
         false
